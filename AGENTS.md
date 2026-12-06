@@ -6,7 +6,7 @@ Diagram layout and SVG drawing for the browser, one copy for rongo, almanach and
 
 - TDD. English only. Never commit to master: branch + PR.
 - Commit subjects + PR titles: Go style `area: what` (`layout: …`, `draw: …`), gated by ship; release notes list them by area.
-- Fresh clone: `ship hooks` before the first push (check, conform and init install it too); without the pre-push hook a push skips the gate.
+- Fresh clone: `make hooks` before the first push (no Makefile: `go run github.com/trick77/ship@master hooks`; check, conform and init install it too); without the pre-push hook a push skips the gate.
 - Gate: `make check` (`ship check`), UI floor 75: raise tests, never a floor.
 - Release by hand: `gh workflow run Release -f bump=auto` tags `vX.Y.Z`; on success `publish.yaml` publishes it
   to npm (trusted publishing, OIDC, environment `npm-publish`, no token). Version from the tag, package.json stays
