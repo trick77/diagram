@@ -26,6 +26,9 @@ export default defineConfig({
     },
   },
   test: {
+    // Vitest's default takes the whole tree, other checkouts under
+    // .claude/worktrees included.
+    include: ["src/**/*.test.{ts,tsx}"],
     environment: "jsdom",
     // Globals let Testing Library register its own cleanup after each test.
     globals: true,
