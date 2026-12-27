@@ -112,6 +112,16 @@ describe("toIR for a quadrant chart", () => {
     expect(q.points[0].focus).toBe(true);
   });
 
+  it("keeps a title's angle brackets", async () => {
+    const src = `quadrantChart
+  title Cost < 5 and <b>value</b> > 3
+  A: [0.3, 0.6]`;
+    for (const s of [src, escapeAngles(src)]) {
+      const q = (await ir(s)) as QuadrantIR;
+      expect(q.title).toBe("Cost < 5 and value > 3");
+    }
+  });
+
   it("reads a markdown text as its plain text", async () => {
     const q = (await ir(
       'quadrantChart\n  quadrant-1 "`**Big** bets`"\n  A: [0.2, 0.2]',

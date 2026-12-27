@@ -3,13 +3,13 @@ import { diagramKind, frontMatter } from "./kind";
 /**
  * Angle brackets in a diagram's text, kept as text.
  *
- * A label's formatting tags are markup and the package's drawing drops them
- * (plain, ./ir.ts); anything else in angle brackets went with them: a message
- * written `Failed to fetch <url>: <cause>` drew as `Failed to fetch :`,
- * `Repository<S>` lost its parameter. So on the way to drawing every `<` and
- * `>` that is text is written as the renderer's entity code, which it turns
- * back into the character. (Mermaid 12's sanitiser ate them too; 13 draws
- * them as text.)
+ * Mermaid 12's sanitiser took anything in angle brackets for a tag and
+ * dropped it: a message written `Failed to fetch <url>: <cause>` drew as
+ * `Failed to fetch :`, `Repository<S>` lost its parameter. Mermaid 13 keeps
+ * them where its grammar lets one stand, but an unquoted label may still end
+ * at a `>`, and the gate (guard.ts) judges a raw tag as markup. So on the way
+ * to drawing every `<` and `>` that is text is written as the renderer's
+ * entity code, which it turns back into the character.
  *
  * "The text" is found by grammar, not by a parser: quoted strings, and per
  * kind the unquoted forms the model writes. A flowchart's node labels in
@@ -382,6 +382,8 @@ export function escapeAngles(src: string): string {
       // A timeline line is text whole: a title, a section, a period and its
       // events. No bracket in it is syntax.
       if (kind === "timeline") return entityAngles(line);
+      if (kind === "quadrantChart" && /^title\s/.test(t))
+        return entityAngles(line);
       return line;
     })
     .join("\n");

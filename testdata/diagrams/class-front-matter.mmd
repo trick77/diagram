@@ -1,0 +1,12 @@
+---
+title: Orders < 5 lines, total > 0
+---
+classDiagram
+  class Order {
+    +string id
+    +total() int
+  }
+  class Line {
+    +int quantity
+  }
+  Order *-- Line : holds
