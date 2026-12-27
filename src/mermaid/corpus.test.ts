@@ -4,8 +4,7 @@ import ELK from "elkjs/lib/elk.bundled.js";
 import { diagramKind } from "./kind";
 import { ownKinds } from "./draw";
 import { escapeAngles, repair } from "./text";
-import { toIR } from "./ir";
-import { editorial } from "./editorial";
+import { editorial, readIR } from "./editorial";
 import { fits } from "../fits";
 import type { DiagramIR, MindNodeIR } from "../ir";
 import { layoutFlow, layoutSpine } from "../layout";
@@ -90,10 +89,8 @@ beforeAll(() => {
 /** mind is every node of a mindmap, topic first. */
 const mind = (n: MindNodeIR): MindNodeIR[] => [n, ...n.children.flatMap(mind)];
 
-async function irOf(src: string): Promise<DiagramIR | null> {
-  const d = await mermaid.mermaidAPI.getDiagramFromText(escapeAngles(src));
-  return toIR(d.type, d.db);
-}
+const irOf = (src: string): Promise<DiagramIR | null> =>
+  readIR(mermaid, escapeAngles(src));
 
 /** labels is every text an IR draws, for the bracket count. */
 function labels(ir: DiagramIR): string[] {

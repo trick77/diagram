@@ -1,7 +1,7 @@
 // mermaid sources: read into the IR, drawn by the package where it can and
 // by the mermaid renderer (an optional peer dependency) where it cannot.
 export { toIR, plain } from "./ir";
-export { editorial, type Parser } from "./editorial";
+export { editorial, readIR, type Parser } from "./editorial";
 export { diagramKind, frontMatter } from "./kind";
 export { dropStrayMarks, escapeAngles, repair } from "./text";
 export { forRenderer, unsafeSource, unsafeSvg } from "./guard";

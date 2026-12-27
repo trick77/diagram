@@ -2,7 +2,7 @@ import { beforeAll, describe, it, expect } from "vitest";
 import mermaid from "mermaid";
 import { toIR } from "./ir";
 import { escapeAngles } from "./text";
-import { editorial } from "./editorial";
+import { editorial, readIR } from "./editorial";
 import { fits } from "../fits";
 import { drawIR } from "../render";
 import type {
@@ -19,10 +19,7 @@ beforeAll(() => {
   mermaid.initialize({ startOnLoad: false, securityLevel: "strict" });
 });
 
-async function ir(src: string) {
-  const d = await mermaid.mermaidAPI.getDiagramFromText(src);
-  return toIR(d.type, d.db);
-}
+const ir = (src: string) => readIR(mermaid, src);
 
 async function flow(src: string): Promise<FlowIR> {
   const out = await ir(src);
@@ -700,7 +697,7 @@ ${roles
 
   it("puts a step in the lane that names it first, as the renderer does", async () => {
     // An arrow written inside one lane's body to a step of another claims
-    // that step for the first lane: the renderer's db lists it there and
+    // that step for the first lane: the renderer's model lists it there and
     // nowhere else, and its own drawing shows it there too.
     const s = await swimlane(`flowchart LR
   subgraph p["P"]
@@ -907,7 +904,28 @@ describe("toIR for what it does not draw", () => {
     expect(await ir(`pie\n  "a" : 1\n  "b" : 2`)).toBeNull();
   });
 
-  it("is null for a db that is not the shape it reads", () => {
+  // Mermaid 13's own: drawn without them, the picture would leave something
+  // out and say nothing.
+  it("is null for a diagram inside a node and for an arrow to a lifeline's dot", async () => {
+    expect(
+      await ir(
+        `flowchart TD\n  mermaid a["Inner"] {\n    pie\n      "x" : 1\n  }\n  a --> b`,
+      ),
+    ).toBeNull();
+    expect(await ir("sequenceDiagram\n  A->>()B: hi")).toBeNull();
+    expect(await ir("sequenceDiagram\n  A->>B: hi")).not.toBeNull();
+  });
+
+  it("reads a markdown label as its plain text, in a node, an arrow and a zone", async () => {
+    const f = await flow(
+      'flowchart TD\n  subgraph z["`**Zone** one`"]\n    a["`a **bold** *word*`"]\n  end\n  a -- "`_soft_ label`" --> b["2 * 3 * 4"]',
+    );
+    expect(f.nodes.map((n) => n.label)).toEqual(["a bold word", "2 * 3 * 4"]);
+    expect(f.edges[0].label).toBe("soft label");
+    expect(f.zones[0].title).toBe("Zone one");
+  });
+
+  it("is null for a model that is not the shape it reads", () => {
     expect(toIR("flowchart-v2", {})).toBeNull();
     expect(toIR("flowchart-v2", null)).toBeNull();
     expect(toIR("sequence", {})).toBeNull();

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import mermaid from "mermaid";
-import { toIR } from "./ir";
+import { readIR } from "./editorial";
 import { escapeAngles, repair } from "./text";
 import { unsafeSvg } from "./guard";
 import { drawIR } from "../render";
@@ -57,8 +57,7 @@ describe("the package's own drawing", () => {
   for (const [kind, src] of sources)
     it(`writes a ${kind}'s texts as text`, async () => {
       const text = escapeAngles(repair(src));
-      const d = await mermaid.mermaidAPI.getDiagramFromText(text);
-      const ir = toIR(d.type, d.db);
+      const ir = await readIR(mermaid, text);
       expect(ir, kind).not.toBeNull();
       const { svg } = await drawIR(ir!, "t", { palette: pal });
       expect(unsafeSvg(svg)).toBeNull();

@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import mermaid from "mermaid";
 import { drawIR, fits, svgSize, type Palette } from "../src/index";
-import { dropStrayMarks, escapeAngles, toIR } from "../src/mermaid/index";
+import { dropStrayMarks, escapeAngles, readIR } from "../src/mermaid/index";
 
 /**
  * The README's pictures: corpus sources drawn by the package itself, in the
@@ -61,8 +61,7 @@ it("draws the README's screenshots", async () => {
     const src = dropStrayMarks(
       readFileSync(at(`testdata/diagrams/${f.file}`), "utf8"),
     );
-    const d = await mermaid.mermaidAPI.getDiagramFromText(escapeAngles(src));
-    const ir = toIR(d.type, d.db);
+    const ir = await readIR(mermaid, escapeAngles(src));
     if (ir === null) throw new Error(`${f.file}: not a kind the package draws`);
     // A picture the package would hand to mermaid is not its own.
     if (!fits(ir)) throw new Error(`${f.file}: past the package's limits`);
