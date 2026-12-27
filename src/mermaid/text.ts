@@ -3,13 +3,13 @@ import { diagramKind, frontMatter } from "./kind";
 /**
  * Angle brackets in a diagram's text, kept as text.
  *
- * mermaid's sanitiser takes anything in angle brackets for a tag and drops
- * it, in the package's drawing and its own alike: a message written `Failed to
- * fetch <url>: <cause>` drew as `Failed to fetch :`, a guard `retries < 3`
- * lost its tail, `Repository<S>` lost its parameter. There is no switch in
- * the renderer that keeps them, so on the way to drawing every `<` and `>`
- * in the text is written as the renderer's entity code, which it turns back
- * into the character.
+ * A label's formatting tags are markup and the package's drawing drops them
+ * (plain, ./ir.ts); anything else in angle brackets went with them: a message
+ * written `Failed to fetch <url>: <cause>` drew as `Failed to fetch :`,
+ * `Repository<S>` lost its parameter. So on the way to drawing every `<` and
+ * `>` that is text is written as the renderer's entity code, which it turns
+ * back into the character. (Mermaid 12's sanitiser ate them too; 13 draws
+ * them as text.)
  *
  * "The text" is found by grammar, not by a parser: quoted strings, and per
  * kind the unquoted forms the model writes. A flowchart's node labels in

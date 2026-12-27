@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-// The renderer measures text with getBBox, which jsdom lacks, so the tests
-// stand in for it: parse accepts anything that does not say `bad`, and
+// The tests stand in for the renderer (the real one is in guard.test.ts):
+// parse accepts anything that does not say `bad`, and
 // render answers with a marked SVG. What is under test is what draw.ts does
 // around the renderer: source selection, the cache, the fallbacks. Like the
 // real one, parse answers false rather than throwing when asked to suppress

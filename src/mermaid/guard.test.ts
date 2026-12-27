@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import mermaid from "mermaid";
+import { KEY_TREE } from "@mermaid-js/core/config";
 import { forRenderer, styleSemicolons, unsafeSource, unsafeSvg } from "./guard";
 import { escapeAngles, repair } from "./text";
 import { editorial } from "./editorial";
-import { mermaidConfig } from "./draw";
+import { locked, mermaidConfig } from "./draw";
 
 // A fence is model output, and the model may have read a page written to
 // steer it. The renderer reaches the network for a handful of constructs
@@ -40,6 +41,10 @@ const vectors: [string, string][] = [
   ["C4 tags", `C4Context\n  Person(a, "A", $tags="x")`],
   ["html image", `flowchart TD\n  A["<img src=x>"] --> B`],
   ["html anchor", `flowchart TD\n  A["<a href=x>y</a>"] --> B`],
+  ["html anchor, quoted", `flowchart TD\n  A["<a href='x'>y</a>"] --> B`],
+  ["markdown link", `flowchart TD\n  A["\`[x](${evil})\`"] --> B`],
+  ["markdown image", `flowchart TD\n  A["\`![x](${evil}/a.png)\`"] --> B`],
+  ["markdown link, plain", `stateDiagram-v2\n  A : [x](${evil})`],
   ["javascript", `flowchart TD\n  A["javascript:go()"] --> B`],
   ["data url", `flowchart TD\n  A["data:image/svg+xml,x"] --> B`],
   ["protocol-relative", `flowchart TD\n  A["//evil.example/x"] --> B`],
@@ -173,7 +178,7 @@ const vectors: [string, string][] = [
 // Markup-shaped text that is no tag with an attribute and no lower-case
 // acting tag: a name ending at a quote, `]`, `|`, `,` or a parenthesis, a
 // bare tag in capitals, a lower-case stereotype `<<name>>`. Drawn raw and
-// as drawn; with HTML labels locked off a bare tag is text.
+// as drawn; the renderer's core draws no HTML label, so a bare tag is text.
 const textual: [string, string][] = [
   ["a less-than in a label", `flowchart TD\n  A["x<y"] ==> B`],
   [
@@ -468,8 +473,12 @@ describe("unsafeSvg", () => {
       `<rect style="fill:#fff;stroke:#000"/>`,
       // C4's person icon: a picture inline, not a request.
       `<image href="data:image/png;base64,iVBOR"/>`,
+      // The renderer's ids for what it drew.
+      `<g data-ast="n:A" data-id="m:A&gt;B"/>`,
     ])
       expect(unsafeSvg(svg(ok)), ok).toBeNull();
+    for (const id of ["//evil.example", `${evil}/x`, "url(x.png)"])
+      expect(unsafeSvg(svg(`<g data-ast="${id}"/>`)), id).not.toBeNull();
   });
 });
 
@@ -478,10 +487,7 @@ describe("unsafeSvg", () => {
 // the gate, to see the renderer's own lock hold.
 describe("the renderer's locked config", () => {
   beforeAll(() => {
-    const proto = SVGElement.prototype as unknown as Record<string, unknown>;
-    proto.getBBox = () => ({ x: 0, y: 0, width: 50, height: 20 });
-    proto.getComputedTextLength = () => 50;
-    mermaid.initialize(mermaidConfig({}, mermaid.mermaidAPI.defaultConfig));
+    mermaid.initialize(mermaidConfig({}));
   });
 
   const label = "A : <span style='color:red'>x</span>\n  [*] --> A";
@@ -501,42 +507,43 @@ describe("the renderer's locked config", () => {
       expect(svg).not.toMatch(/<span[^>]*style=/);
     });
 
-  it("locks every key that holds CSS, a font, a colour or a URL", () => {
-    const secure = new Set(
-      (
-        mermaidConfig({}, mermaid.mermaidAPI.defaultConfig) as {
-          secure: string[];
-        }
-      ).secure,
+  it("locks every key the renderer's config has", () => {
+    expect(Object.keys(KEY_TREE).length).toBeGreaterThan(40);
+    expect(Object.keys(KEY_TREE).filter((k) => !locked.includes(k))).toEqual(
+      [],
     );
-    for (const key of [
-      "secure",
-      "securityLevel",
-      "startOnLoad",
-      "maxTextSize",
-      "dompurifyConfig",
-      "htmlLabels",
-      "themeCSS",
-      "themeVariables",
-      "fontFamily",
-      "altFontFamily",
-      // Read off the renderer's defaults: a section's own.
-      "actorFontFamily",
-      "personFontFamily",
-      "ticketBaseUrl",
-      "linkColor",
-    ])
-      expect(secure, key).toContain(key);
+  });
+
+  // A section locked whole: a key inside one draws nothing different.
+  it("drops a kind's section from a directive", async () => {
+    const src = 'pie\n  "one" : 1\n  "two" : 2';
+    const set = `%%{init: {"pie": {"textPosition": 0.1}}}%%\n${src}`;
+    const draw = async (s: string) => (await mermaid.render("s", s)).svg;
+    expect(await draw(set)).toBe(await draw(src));
+    // It could have: unlocked, the same directive moves the text.
+    mermaid.initialize({ ...mermaidConfig({}), secure: [] });
+    const open = [await draw(set), await draw(src)];
+    mermaid.initialize(mermaidConfig({}));
+    expect(open[0]).not.toBe(open[1]);
+  });
+
+  // Markdown on for every label made `a[i](x)` in a state a link.
+  it("draws a plain label's link syntax as text", async () => {
+    for (const [i, src] of [
+      "stateDiagram-v2\n  A : a[i](x.html) ![p](p.png)\n  [*] --> A",
+      'flowchart TD\n  A["a[i](x.html) ![p](p.png)"] --> B',
+      'mindmap\n  Root\n    A["a[i](x.html) ![p](p.png)"]',
+    ].entries()) {
+      const { svg } = await mermaid.render(`link${i}`, src);
+      expect(svg, src).not.toMatch(/<a[\s>]|<image|<img/);
+      expect(svg, src).toContain("x.html");
+    }
   });
 });
 
 describe("the renderer", () => {
   beforeAll(() => {
-    // jsdom measures nothing; the renderer needs a size to lay out.
-    const proto = SVGElement.prototype as unknown as Record<string, unknown>;
-    proto.getBBox = () => ({ x: 0, y: 0, width: 50, height: 20 });
-    proto.getComputedTextLength = () => 50;
-    mermaid.initialize(mermaidConfig({}, mermaid.mermaidAPI.defaultConfig));
+    mermaid.initialize(mermaidConfig({}));
   });
 
   /** fetches is the oracle: would a browser load an outside URL for this
@@ -559,6 +566,21 @@ describe("the renderer", () => {
       }
     return false;
   };
+
+  // A markdown label's link and image pass the source rules when they name
+  // no scheme; the drawing is where a link is caught.
+  it("refuses the drawing of a markdown label's relative link", async () => {
+    const src = 'flowchart TD\n  A["`see [x](out.html)`"] --> B';
+    expect(unsafeSource(src)).toBeNull();
+    const { svg } = await mermaid.render("mdlink", src);
+    expect(svg).toMatch(/<a[\s>]/);
+    expect(unsafeSvg(svg)).toBe("a <a> loads");
+    const image = await mermaid.render(
+      "mdimage",
+      'flowchart TD\n  A["`see ![x](out.png)`"] --> B',
+    );
+    expect(image.svg).not.toMatch(/<image|<img|href/);
+  });
 
   // Every vector the renderer draws as written: whatever it would fetch,
   // the check of its drawing (the second line of defence) refuses too.
@@ -621,17 +643,20 @@ describe("the renderer", () => {
       }
   }, 60_000);
 
-  // With HTML labels off a formatting tag is drawn as its text: forRenderer
-  // takes it out, and keeps a line break where the kind draws one.
+  // Some formatting tags are drawn as their text: forRenderer takes them
+  // all out, and keeps a line break, which every kind here draws.
   it("draws formatting as plain text and a break as a break", async () => {
     for (const [i, src] of [
       'flowchart TD\n  A["<b>bold</b> and <code>x</code><br>next"] --> B',
       "sequenceDiagram\n  A->>B: <i>it</i><br/>next",
       "stateDiagram-v2\n  A : <strong>s</strong><br>next\n  [*] --> A",
       "classDiagram\n  A <|-- B : <em>e</em><br>next",
+      'pie\n  "<b>a</b><br>next" : 1',
+      "timeline\n  2024 : <code>a</code><br/>next",
     ].entries()) {
       const { svg } = await mermaid.render(`f${i}`, asDrawn(src));
-      expect(svg, src).not.toMatch(/&lt;\/?(b|i|em|strong|code|br)/);
+      // In the text drawn: a slice's id spells its label out, tags and all.
+      expect(svg, src).not.toMatch(/>[^<]*&lt;\/?(b|i|em|strong|code|br)/);
       expect(svg, src).toMatch(/>next</);
     }
   });
@@ -681,14 +706,12 @@ describe("forRenderer", () => {
     expect(await line(forRenderer(src))).toBe(original);
   });
 
-  it("takes out formatting tags, and a break the kind cannot draw", () => {
+  it("takes out formatting tags, and keeps a break", () => {
     expect(
       forRenderer('flowchart TD\n  A["<b>x</b> <span>y</span><br>z"]'),
     ).toBe('flowchart TD\n  A["x y<br>z"]');
-    expect(forRenderer('pie\n  "a<br>b" : 1')).toBe('pie\n  "a b" : 1');
-    expect(forRenderer("timeline\n  2024 : a<br/>b")).toBe(
-      "timeline\n  2024 : a<br>b",
-    );
+    const pie = 'pie\n  "a<br>b" : 1';
+    expect(forRenderer(pie)).toBe(pie);
     // A span with attributes stays: drawn as its text, never markup.
     const styled = "flowchart TD\n  A[\"<span style='x'>y</span>\"]";
     expect(forRenderer(styled)).toBe(styled);
@@ -707,16 +730,11 @@ describe("the corpus", () => {
   );
 
   beforeAll(() => {
-    const proto = SVGElement.prototype as unknown as Record<string, unknown>;
-    proto.getBBox = () => ({ x: 0, y: 0, width: 50, height: 20 });
-    proto.getComputedTextLength = () => 50;
-    mermaid.initialize(mermaidConfig({}, mermaid.mermaidAPI.defaultConfig));
+    mermaid.initialize(mermaidConfig({}));
   });
 
   // What the renderer drew before (the package declined it) it still
   // draws: the gate refuses none of the corpus, and none of its drawings.
-  // A kind jsdom cannot render (a mind map wants a canvas) is checked at
-  // the gate only.
   it("keeps every source the renderer draws drawable", async () => {
     const refused: string[] = [];
     let renderer = 0;
@@ -732,12 +750,7 @@ describe("the corpus", () => {
         refused.push(`${path}: ${why}`);
         continue;
       }
-      let svg: string;
-      try {
-        svg = (await mermaid.render(`c${renderer}`, given)).svg;
-      } catch {
-        continue;
-      }
+      const { svg } = await mermaid.render(`c${renderer}`, given);
       rendered.push(path);
       const bad = unsafeSvg(svg);
       if (bad !== null) refused.push(`${path} drawn: ${bad}`);

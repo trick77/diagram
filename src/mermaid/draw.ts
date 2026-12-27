@@ -2,7 +2,6 @@ import type { Limits } from "../fits";
 import type { Room } from "../render";
 import { lie } from "../export";
 import { diagramKind, frontMatter } from "./kind";
-import { serial } from "./serial";
 import { escapeAngles, repair } from "./text";
 import { forRenderer, unsafeSource, unsafeSvg } from "./guard";
 
@@ -18,13 +17,8 @@ import { forRenderer, unsafeSource, unsafeSvg } from "./guard";
  * (a URL, a url(), node data, a directive, a link, front matter beyond a
  * title ...) is not rendered, and a drawing that would load from outside is
  * not shown; either is an error, and the app shows the source as code. It
- * runs with `securityLevel: "strict"` and HTML labels off for every kind (a
- * flowchart's switch alone left a state or kanban label live markup).
- *
- * The renderer measures text with getBBox, which jsdom lacks, so a test
- * mocks `mermaid` and asserts on what this file does around it: parse,
- * cache, fall back. mermaid.parse alone runs under jsdom, and the corpus
- * test uses it to prove every corpus source is drawable.
+ * runs with `securityLevel: "strict"` and no plugins: its core draws every
+ * label as SVG text, and HTML labels come only with a plugin.
  */
 
 /** What a consumer sets once, before the first draw. */
@@ -151,7 +145,7 @@ function renderer(): Promise<Mermaid> {
   if (!loading) {
     loading = import("mermaid").then(
       (m) => {
-        init(m.default);
+        m.default.initialize(mermaidConfig(options.themeVariables()));
         return m.default;
       },
       (e: unknown) => {
@@ -165,17 +159,14 @@ function renderer(): Promise<Mermaid> {
   return loading;
 }
 
-function init(mermaid: Mermaid): void {
-  mermaid.initialize(
-    mermaidConfig(options.themeVariables(), mermaid.mermaidAPI?.defaultConfig),
-  );
-}
-
-/** The keys a source may never set, whatever its kind's section: the
- * renderer drops each from a directive or front matter, at any depth. This
- * lock is why forRenderer may strip a directive or front matter config
- * instead of refusing it (guard.ts): what they could set is inert. */
-const locked = [
+/** The keys a source may never set: every top-level one of the renderer's
+ * config, a kind's whole section with it (`secure` drops a name from a
+ * directive or front matter at any depth). This lock is why forRenderer may
+ * strip a directive or front matter config instead of refusing it
+ * (guard.ts): what they could set is inert. Written out, since the renderer
+ * hands out no defaults to read them off; a test holds the list against the
+ * renderer's own, so a key a bump adds fails there. */
+export const locked = [
   "secure",
   "securityLevel",
   "startOnLoad",
@@ -183,48 +174,86 @@ const locked = [
   "maxEdges",
   "suppressErrorRendering",
   "dompurifyConfig",
+  "deterministicIds",
+  "deterministicIDSeed",
+  "arrowMarkerAbsolute",
+  "logLevel",
+  // How a label is read and drawn.
   "htmlLabels",
-  "themeCSS",
+  "imageLabels",
+  "markdownAutoWrap",
+  "markdownAlwaysOn",
+  "legacyMathML",
+  "forceLegacyMathML",
+  "wrap",
+  // Looks.
+  "theme",
   "themeVariables",
+  "themeCSS",
+  "darkMode",
+  "look",
   "fontFamily",
   "altFontFamily",
+  "fontSize",
+  "layout",
+  "lineHops",
+  "curve",
+  "groupTitlePosition",
+  "ascii",
+  // The kinds' sections.
+  "flowchart",
+  "swimlane",
+  "agentflow",
+  "sequence",
+  "gantt",
+  "journey",
+  "timeline",
+  "class",
+  "state",
+  "er",
+  "pie",
+  "quadrantChart",
+  "xyChart",
+  "requirement",
+  "architecture",
+  "mindmap",
+  "ishikawa",
+  "treemap",
+  "kanban",
+  "gitGraph",
+  "c4",
+  "c4beta",
+  "sankey",
+  "packet",
+  "block",
+  "eventmodeling",
+  "treeView",
+  "radar",
+  "usecase",
+  "venn",
+  "wardley-beta",
+  "cynefin",
+  "railroad",
+  "json",
+  "zenuml",
 ];
-/** Every key of the renderer's own config whose value ends up as CSS, a
- * font, a colour or a URL (a C4 element's font, ticketBaseUrl ...), read
- * off its defaults so a key a mermaid bump adds is locked too. */
-const risky =
-  /css|font|colou?r|fill|stroke|style|url|icon|theme|html|secur|dompurify/i;
 
 /** mermaidConfig is the renderer's whole configuration, the theme's
- * variables in it, every risky key of defaults locked. Exported for the
- * tests, which render with it. */
+ * variables in it. Exported for the tests, which render with it. */
 export function mermaidConfig(
   vars: Record<string, string>,
-  defaults: unknown = {},
 ): Parameters<Mermaid["initialize"]>[0] {
-  const secure = new Set(locked);
-  const walk = (o: unknown) => {
-    if (o === null || typeof o !== "object" || Array.isArray(o)) return;
-    for (const [k, v] of Object.entries(o)) {
-      if (risky.test(k)) secure.add(k);
-      if (k !== "themeVariables") walk(v);
-    }
-  };
-  walk(defaults);
   return {
-    secure: [...secure],
+    secure: locked,
     startOnLoad: false,
     securityLevel: "strict",
-    // Every kind, not only flowcharts: an HTML label is live markup, and a
-    // styled span in one fetched its url().
-    htmlLabels: false,
+    // A plain label is text. Six kinds (state, er, mindmap ...) read it as
+    // markdown by default, where `a[i](x)` turned into a link.
+    markdownAlwaysOn: false,
     theme: "base",
-    // The renderer's default look ("neo") puts a drop shadow under every
-    // box; the chrome has none, so the drawing has none either.
-    look: "classic",
     themeVariables: vars,
     fontFamily: vars.fontFamily,
-    flowchart: { htmlLabels: false, curve: "basis" },
+    flowchart: { curve: "basis" },
     sequence: { useMaxWidth: true },
     er: { useMaxWidth: true },
   };
@@ -420,13 +449,8 @@ async function drawFrom(
   const given = forRenderer(text);
   const before = unsafeSource(given);
   if (before !== null) throw new Error(`unsafe: ${before}`);
-  // In the chain the package's read is in: the renderer's db is one for the
-  // page (serial.ts).
-  const id = `${options.ids}-${++seq}`;
-  const { svg } = await serial(async () => {
-    await mermaid.parse(given);
-    return mermaid.render(id, given);
-  });
+  await mermaid.parse(given);
+  const { svg } = await mermaid.render(`${options.ids}-${++seq}`, given);
   const after = unsafeSvg(svg);
   if (after !== null) throw new Error(`unsafe: ${after}`);
   return { svg };

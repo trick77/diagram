@@ -2,19 +2,16 @@ import { beforeAll, describe, it, expect } from "vitest";
 import mermaid from "mermaid";
 import { axisName, toIR } from "./ir";
 import { escapeAngles } from "./text";
-import { editorial } from "./editorial";
+import { editorial, readIR } from "./editorial";
 import type { QuadrantIR, TimelineIR } from "../ir";
 
 // The renderer's parse for a timeline and a quadrant chart, read through
-// its real db: a renderer bump that moves either breaks here.
+// its real model: a renderer bump that moves either breaks here.
 beforeAll(() => {
   mermaid.initialize({ startOnLoad: false, securityLevel: "strict" });
 });
 
-async function ir(src: string) {
-  const d = await mermaid.mermaidAPI.getDiagramFromText(src);
-  return toIR(d.type, d.db);
-}
+const ir = (src: string) => readIR(mermaid, src);
 
 describe("toIR for a timeline", () => {
   it("reads periods with their events, sections and the title", async () => {
@@ -65,14 +62,10 @@ describe("toIR for a timeline", () => {
     expect(t.periods.map((p) => p.label)).toEqual(["2025", "2026"]);
   });
 
-  it("declines a db missing what it reads", () => {
-    expect(toIR("timeline", { getTasks: () => [] })).toBeNull();
-    expect(
-      toIR("timeline", {
-        getTasks: () => [],
-        getCommonDb: () => ({ getDiagramTitle: () => "" }),
-      }),
-    ).toBeNull();
+  it("declines a model missing what it reads, and one of no period", () => {
+    expect(toIR("timeline", {})).toBeNull();
+    expect(toIR("timeline", { sections: [], periods: [{}] })).toBeNull();
+    expect(toIR("timeline", { sections: [], periods: [] })).toBeNull();
   });
 });
 
@@ -113,12 +106,17 @@ describe("toIR for a quadrant chart", () => {
     expect(q.points.map((p) => p.focus ?? false)).toEqual([true, false]);
   });
 
-  it("loses a focus whose point paints itself", async () => {
-    // The point's own colour outranks its class's: the one read this way
-    // cannot see.
+  it("reads a focus on a point that paints itself", async () => {
     const q = (await ir(`quadrantChart
   A:::focus: [0.2, 0.2] color: #00ff00`)) as QuadrantIR;
-    expect(q.points[0].focus).toBeUndefined();
+    expect(q.points[0].focus).toBe(true);
+  });
+
+  it("reads a markdown text as its plain text", async () => {
+    const q = (await ir(
+      'quadrantChart\n  quadrant-1 "`**Big** bets`"\n  A: [0.2, 0.2]',
+    )) as QuadrantIR;
+    expect(q.quadrants[0]).toBe("Big bets");
   });
 
   it("reads a chart with nothing but points", async () => {
@@ -141,8 +139,16 @@ describe("toIR for a quadrant chart", () => {
     ).toBeNull();
   });
 
-  it("declines a db missing what it reads", () => {
-    expect(toIR("quadrantChart", { getQuadrantData: () => ({}) })).toBeNull();
+  it("declines a model missing what it reads, and a point off the chart", () => {
+    expect(toIR("quadrantChart", {})).toBeNull();
+    const at = (x: string) =>
+      toIR("quadrantChart", {
+        quadrants: [],
+        points: [{ label: { text: "A" }, x, y: "0.5" }],
+      });
+    expect(at("0.5")).not.toBeNull();
+    expect(at("0x5")).toBeNull();
+    expect(at("x")).toBeNull();
   });
 });
 
@@ -181,9 +187,9 @@ describe("a quadrant chart too crowded to label", () => {
 });
 
 describe("two drawn at once", () => {
-  // The renderer keeps one timeline db and one quadrant builder for the
-  // page: a second parse landing between another's parse and its read
-  // would draw the one source's picture for the other.
+  // Nothing here queues the parses: a renderer that shared state between
+  // two (mermaid 12 had one timeline db for the page) would draw the one
+  // source's picture for the other.
   it("draw each its own source", async () => {
     const pair = async (a: string, b: string) =>
       Promise.all([

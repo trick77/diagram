@@ -45,13 +45,16 @@ Diagram layout and SVG drawing for the browser, one copy for rongo, almanach and
   flowcharts, always the nodes asked about; 2 of 4 runs also wrote a stray `:::focus` line → `dropStrayMarks`.
 - Never wider than the text it sits in: wider read as out of place. Scaled down, never scrolled; full view for
   size. Buttons ABOVE an own drawing (over it they hid a sequence's last participant), over a mermaid card's corner.
-- Angle brackets: mermaid's sanitiser eats `<url>` (`Failed to fetch <url>: <cause>` drew `Failed to fetch :`).
+- Angle brackets: `plain` drops `<url>` as a tag (`Failed to fetch <url>: <cause>` drew `Failed to fetch :`).
   Escaped on the way to the parser (`escapeAngles`), never by prompt: a prompt line measured no gain (0 of 41
   fences used brackets) and fixes no stored answer.
 - Own drawing first, mermaid only for what it declines (`ownKinds`, `fits`); the corpus asserts which, per file.
   Anything thrown in the own path falls back to mermaid, never a failed picture.
 - `draw` caches drawings, never a refusal: a chunk gone after a redeploy must not stick all session.
-- `toIR` alone reads mermaid's internals (the parse db): a mermaid bump breaks there and in the corpus test.
+- `toIR` alone reads mermaid's internals (`prepare`'s `parse.model`, typed unknown): a mermaid bump breaks there and
+  in the corpus test. Consumer tests go through `readIR`: 12 → 13 broke loom's and rongo's on `mermaidAPI`.
+- Mermaid 13 puts `data-ast="n:A"` on every element: `unsafeSvg` took the colon for a scheme and refused every
+  drawing; the draw tests mock the renderer and stayed green, only guard.test.ts draws for real.
 - Fences may be injected: renderer path fails closed (guard.ts); a safety rewrite leaked and broke.
 
 ## Measured constants (rongo docs/measurements 2026-10-25; digits 2026-11-22)

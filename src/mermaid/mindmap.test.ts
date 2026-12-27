@@ -1,6 +1,7 @@
 import { beforeAll, describe, it, expect } from "vitest";
 import mermaid from "mermaid";
 import { toIR } from "./ir";
+import { readIR } from "./editorial";
 import { escapeAngles } from "./text";
 import { diagramTitle, ownKinds } from "./draw";
 import type { MindNodeIR, MindmapIR } from "../ir";
@@ -10,8 +11,7 @@ beforeAll(() => {
 });
 
 async function mindmap(src: string): Promise<MindmapIR> {
-  const d = await mermaid.mermaidAPI.getDiagramFromText(src);
-  const out = toIR(d.type, d.db);
+  const out = await readIR(mermaid, src);
   expect(out).not.toBeNull();
   expect(out!.kind).toBe("mindmap");
   return out as MindmapIR;
@@ -115,12 +115,13 @@ describe("toIR for a mindmap", () => {
     expect(diagramTitle("mindmap\n  root")).toBe("Mind map");
   });
 
-  it("declines a db it cannot read", () => {
+  it("declines a model it cannot read", () => {
     expect(toIR("mindmap", {})).toBeNull();
-    expect(toIR("mindmap", { getMindmap: () => null })).toBeNull();
-    expect(toIR("mindmap", { getMindmap: () => ({ descr: "" }) })).toBeNull();
-    // A node without children is a node with none.
-    expect(toIR("mindmap", { getMindmap: () => ({ descr: "Plan" }) })).toEqual({
+    expect(toIR("mindmap", { nodes: [] })).toBeNull();
+    const root = (label: string) =>
+      toIR("mindmap", { nodes: [{ label, classes: [], children: [] }] });
+    expect(root("")).toBeNull();
+    expect(root("Plan")).toEqual({
       kind: "mindmap",
       root: { label: "Plan", children: [] },
     });

@@ -3,7 +3,6 @@ import { fits, type Limits } from "../fits";
 import { drawIR, type Room } from "../render";
 import type { DiagramIR } from "../ir";
 import { checkIR } from "../check/ir";
-import { serial } from "./serial";
 
 /**
  * The package's own drawing of a mermaid source, or null when it has none
@@ -13,11 +12,12 @@ import { serial } from "./serial";
  * or entity model that needs it: it is large, and a sequence never uses it.
  */
 
-/** The part of the renderer this reads: its parse, as a type and a db. */
+/** The part of the renderer this reads: its parse, as a type and a model. */
 export type Parser = {
-  mermaidAPI: {
-    getDiagramFromText(src: string): Promise<{ type: string; db: unknown }>;
-  };
+  prepare(
+    src: string,
+    options?: { config?: { deterministic?: boolean } },
+  ): Promise<{ diagramType: string; parse: { model: unknown } }>;
 };
 
 /** room is where the drawing is shown (../render.ts Room). */
@@ -28,7 +28,7 @@ export async function editorial(
   limits?: Partial<Limits>,
   room: Room = {},
 ): Promise<string | null> {
-  const ir = await read(mermaid, src);
+  const ir = await readIR(mermaid, src);
   if (ir === null || !fits(ir, limits)) return null;
   const { svg, laid } = await drawIR(ir, ids, { width: room.width });
   // A drawing that breaks the package's own rules (edges crossing, a line
@@ -40,13 +40,17 @@ export async function editorial(
   return broken.length === 0 ? svg : null;
 }
 
-/** read parses a source and reads its db, one source at a time, in the
- * chain the renderer's own parse and render share (serial.ts): two fences
- * parsed together, the second parse landed between the first's parse and
- * its read, and both drew the second's picture. */
-function read(mermaid: Parser, src: string): Promise<DiagramIR | null> {
-  return serial(async () => {
-    const d = await mermaid.mermaidAPI.getDiagramFromText(src);
-    return toIR(d.type, d.db);
-  });
+/** readIR parses a mermaid source and reads what it says, or null for a
+ * kind or a construct the package does not draw. It throws what the parse
+ * throws. A consumer's tests read their diagrams through this, never through
+ * the renderer's parse: that has changed shape under them once.
+ *
+ * deterministic, because prepare() readies a render too and would hold the
+ * parse back for the page's web fonts, up to 3 s; nothing here measures. */
+export async function readIR(
+  mermaid: Parser,
+  src: string,
+): Promise<DiagramIR | null> {
+  const d = await mermaid.prepare(src, { config: { deterministic: true } });
+  return toIR(d.diagramType, d.parse.model);
 }

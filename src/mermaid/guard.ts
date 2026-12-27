@@ -52,8 +52,8 @@ function tagWithAttribute(text: string): boolean {
 }
 
 /** The tags that act bare, lower case only: a capital one (`<SCRIPT>`,
- * `<Link>`, `<Form>`) is text with HTML labels locked off, the source
- * rules being a second line behind that lock. */
+ * `<Link>`, `<Form>`) is text: the renderer's core draws no HTML label, the
+ * source rules being a second line behind that. */
 const acting =
   "script|iframe|frame|embed|style|base|meta|form|noscript|template|object|link";
 
@@ -121,7 +121,9 @@ export function styleSemicolons(text: string): string {
   return drop(drop(text, "style"), "classDef");
 }
 
-/** mermaid's own character codes, as its encodeEntities reads them: a `;`
+/** mermaid's own character codes, as mermaid 12's encodeEntities read them.
+ * Mermaid 13 reads fewer: in labels alone (a code in a style is a syntax
+ * error there), its placeholders not at all. Kept as the wider reading. A `;`
  * ending a style or classDef line with a `#` after its `:` is no code's
  * (`fill:#ffe9a8;`; case-sensitive, linkStyle not), then any `#\w+;` is
  * one, `&#n;` for digits, `&name;` else (`#x3a;` names nothing). Its
@@ -236,9 +238,8 @@ const withStatements = (kind: string) =>
  *   load anything once locked; stripped, an answer asking for a dark theme
  *   still draws, where refusing it showed code.
  * - The formatting tags escapeAngles keeps as markup (`<b>`, `<code>`, an
- *   attribute-less `<span>` ...) taken out: with HTML labels off the
- *   renderer drew them as their text. A line break stays where the kind
- *   draws one: a pie draws none (a space), a timeline only `<br>`. */
+ *   attribute-less `<span>` ...) taken out: the renderer draws some of them
+ *   (`<code>`, `<span>`) as their text. A line break stays. */
 export function forRenderer(written: string): string {
   let src = written.replace(/\r\n?/g, "\n");
   src = stripDirectives(src);
@@ -248,10 +249,7 @@ export function forRenderer(written: string): string {
     // A span only in an attribute-less pair: a styled one's text stays
     // whole, drawn as text.
     .replace(/<span>([^<]*)<\/span>/g, "$1");
-  const kind = diagramKind(src);
-  if (kind === "pie") src = src.replace(/<br\s*\/?>/gi, " ");
-  if (kind === "timeline") src = src.replace(/<br\s*\/?>/gi, "<br>");
-  return src === written ? written : src;
+  return src;
 }
 
 /** stripDirectives cuts every `%%{ … }%%`, to the end of the text when it
@@ -347,7 +345,9 @@ function cssLoads(text: string): boolean {
  * - an src, href or xlink:href to anything but `#…` (an inline
  *   `data:image/` on an image is its own picture: C4's person icon);
  * - a srcset, poster or background attribute, an on… handler;
- * - any other attribute naming a scheme (`x:`) or `//`;
+ * - any other attribute naming a scheme (`x:`) or `//`; the renderer's own
+ *   ids for what it drew (`data-ast="n:A"`, `data-id="m:A>B"`) may hold a
+ *   colon, nothing else of this;
  * - a stylesheet or style attribute that loads (cssLoads). */
 export function unsafeSvg(svg: string): string | null {
   const doc = new DOMParser().parseFromString(svg, "text/html");
@@ -372,7 +372,9 @@ export function unsafeSvg(svg: string): string | null {
         if (/^(image|img)$/.test(tag) && /^data:image\//i.test(v)) continue;
         return `a <${tag}> loads`;
       }
-      if (/[a-z][a-z0-9+.-]*:/i.test(v) || v.includes("//") || cssLoads(v))
+      const scheme =
+        !/^data-(ast|id)$/.test(name) && /[a-z][a-z0-9+.-]*:/i.test(v);
+      if (scheme || v.includes("//") || cssLoads(v))
         return `a <${tag}> ${name}`;
     }
   }

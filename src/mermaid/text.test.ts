@@ -1,7 +1,7 @@
 import { beforeAll, describe, it, expect } from "vitest";
 import mermaid from "mermaid";
 import { dropStrayMarks, escapeAngles, repair } from "./text";
-import { toIR } from "./ir";
+import { readIR } from "./editorial";
 import type { FlowIR } from "../ir";
 
 beforeAll(() => {
@@ -11,8 +11,7 @@ beforeAll(() => {
 /** labels draws a flowchart's escaped source through the real parse and
  * returns what the drawing would show as text. */
 async function labels(src: string): Promise<string[]> {
-  const d = await mermaid.mermaidAPI.getDiagramFromText(escapeAngles(src));
-  const ir = toIR(d.type, d.db) as FlowIR;
+  const ir = (await readIR(mermaid, escapeAngles(src))) as FlowIR;
   return [
     ...ir.nodes.map((n) => n.label),
     ...ir.edges.map((e) => e.label).filter((l) => l !== ""),
@@ -50,8 +49,7 @@ describe("repair", () => {
     expect(repair("flowchart TD\n  a([Start :::focus]) --> b")).toBe(
       "flowchart TD\n  a([Start]):::focus --> b",
     );
-    const d = await mermaid.mermaidAPI.getDiagramFromText(repair(src));
-    const ir = toIR(d.type, d.db) as FlowIR;
+    const ir = (await readIR(mermaid, repair(src))) as FlowIR;
     expect(ir.nodes.find((n) => n.id === "b")).toMatchObject({
       label: "Picked up?",
       focus: true,
@@ -125,8 +123,7 @@ describe("repair", () => {
     expect(out).toBe(
       'erDiagram\n  "CLASS":::focus ||--o{ LESSON : x\n  LESSON ||--o{ SEAT : y\n  class SEAT focus',
     );
-    const d = await mermaid.mermaidAPI.getDiagramFromText(out);
-    const ir = toIR(d.type, d.db);
+    const ir = await readIR(mermaid, out);
     expect(
       ir?.kind === "er" && ir.entities.filter((e) => e.focus).map((e) => e.id),
     ).toEqual(["CLASS", "SEAT"]);
