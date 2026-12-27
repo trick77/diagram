@@ -3,6 +3,7 @@ import { fits, type Limits } from "../fits";
 import { drawIR, type Room } from "../render";
 import type { DiagramIR } from "../ir";
 import { checkIR } from "../check/ir";
+import { frontMatter } from "./kind";
 
 /**
  * The package's own drawing of a mermaid source, or null when it has none
@@ -51,6 +52,12 @@ export async function readIR(
   mermaid: Parser,
   src: string,
 ): Promise<DiagramIR | null> {
-  const d = await mermaid.prepare(src, { config: { deterministic: true } });
+  // Front matter emptied, line for line: its title is the card's
+  // (diagramTitle), and the model does not tell it from a `title` line, which
+  // a sequence is declined for.
+  const lines = src.split("\n");
+  const head = frontMatter(src).lines;
+  const body = lines.map((l, i) => (i < head ? "" : l)).join("\n");
+  const d = await mermaid.prepare(body, { config: { deterministic: true } });
   return toIR(d.diagramType, d.parse.model);
 }

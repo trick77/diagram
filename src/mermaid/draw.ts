@@ -250,6 +250,9 @@ export function mermaidConfig(
     // A plain label is text. Six kinds (state, er, mindmap ...) read it as
     // markdown by default, where `a[i](x)` turned into a link.
     markdownAlwaysOn: false,
+    // Literal colours: a downloaded file stands on its own (../export.ts),
+    // and not every viewer reads var(). The theme is set once, on load.
+    output: { cssVariables: false },
     theme: "base",
     themeVariables: vars,
     fontFamily: vars.fontFamily,

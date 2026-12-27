@@ -45,8 +45,8 @@ Diagram layout and SVG drawing for the browser, one copy for rongo, almanach and
   flowcharts, always the nodes asked about; 2 of 4 runs also wrote a stray `:::focus` line → `dropStrayMarks`.
 - Never wider than the text it sits in: wider read as out of place. Scaled down, never scrolled; full view for
   size. Buttons ABOVE an own drawing (over it they hid a sequence's last participant), over a mermaid card's corner.
-- Angle brackets: `plain` drops `<url>` as a tag (`Failed to fetch <url>: <cause>` drew `Failed to fetch :`).
-  Escaped on the way to the parser (`escapeAngles`), never by prompt: a prompt line measured no gain (0 of 41
+- Angle brackets: mermaid 12 ate `<url>` (`Failed to fetch <url>: <cause>` drew `Failed to fetch :`), 13 keeps it.
+  Still escaped on the way to the parser (`escapeAngles`), never by prompt: a prompt line measured no gain (0 of 41
   fences used brackets) and fixes no stored answer.
 - Own drawing first, mermaid only for what it declines (`ownKinds`, `fits`); the corpus asserts which, per file.
   Anything thrown in the own path falls back to mermaid, never a failed picture.

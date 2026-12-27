@@ -567,6 +567,20 @@ describe("the renderer", () => {
     return false;
   };
 
+  // A downloaded file is opened by viewers without var() or color-mix():
+  // there a fill fell back to black.
+  it("writes literal colours, no CSS variable", async () => {
+    for (const [i, src] of [
+      'pie\n  "a" : 1\n  "b" : 2',
+      "flowchart RL\n  A --> B",
+      "gantt\n  dateFormat YYYY-MM-DD\n  section S\n    a :a1, 2026-01-01, 3d",
+    ].entries()) {
+      const { svg } = await mermaid.render(`var${i}`, src);
+      expect(svg, src).not.toMatch(/var\(--|color-mix|color\(from/);
+      expect(unsafeSvg(svg), src).toBeNull();
+    }
+  });
+
   // A markdown label's link and image pass the source rules when they name
   // no scheme; the drawing is where a link is caught.
   it("refuses the drawing of a markdown label's relative link", async () => {

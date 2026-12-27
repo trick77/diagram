@@ -916,6 +916,54 @@ describe("toIR for what it does not draw", () => {
     expect(await ir("sequenceDiagram\n  A->>B: hi")).not.toBeNull();
   });
 
+  // The title is the card's (diagramTitle), not the picture's: the renderer
+  // hands it over as the diagram's own, which a sequence's `title` line is.
+  it("reads a diagram under a front matter title as one without", async () => {
+    for (const src of [
+      "sequenceDiagram\n  A->>B: x",
+      "classDiagram\n  A --> B",
+      "flowchart TD\n  A --> B",
+      "stateDiagram-v2\n  [*] --> A",
+      "erDiagram\n  A ||--o{ B : has",
+      "timeline\n  2024 : a",
+      "quadrantChart\n  A: [0.2, 0.4]",
+      "mindmap\n  Root\n    A",
+    ]) {
+      const bare = await ir(src);
+      expect(bare, src).not.toBeNull();
+      expect(await ir(`---\ntitle: Load < 5, rate > 3\n---\n${src}`)).toEqual(
+        bare,
+      );
+    }
+    expect(await ir("sequenceDiagram\n  title T\n  A->>B: x")).toBeNull();
+  });
+
+  it("names the line of the fence in an error under front matter", async () => {
+    await expect(
+      ir("---\ntitle: T\n---\nflowchart TD\n  A --> B\n  B -->"),
+    ).rejects.toThrow(/line 6/);
+  });
+
+  it("keeps a comparison's brackets, dropping formatting tags alone", async () => {
+    const f = await flow(
+      'flowchart TD\n  a["1 < 2 && 3 > 2"] --> b["get <url> <b>now</b> <span class=x>ok</span>"]',
+    );
+    expect(f.nodes.map((n) => n.label)).toEqual([
+      "1 < 2 && 3 > 2",
+      "get <url> now ok",
+    ]);
+  });
+
+  it("keeps the asterisks of a sum in a markdown label", async () => {
+    const f = await flow(
+      'flowchart TD\n  a["`2 * 3 * 4`"] --> b["`**w** * *h* * 2 ** 3 ** 4`"]',
+    );
+    expect(f.nodes.map((n) => n.label)).toEqual([
+      "2 * 3 * 4",
+      "w * h * 2 ** 3 ** 4",
+    ]);
+  });
+
   it("reads a markdown label as its plain text, in a node, an arrow and a zone", async () => {
     const f = await flow(
       'flowchart TD\n  subgraph z["`**Zone** one`"]\n    a["`a **bold** *word*`"]\n  end\n  a -- "`_soft_ label`" --> b["2 * 3 * 4"]',

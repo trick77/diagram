@@ -783,9 +783,10 @@ function headOf(type: string): FlowEdgeIR["head"] {
 }
 
 /** plain is a label as the reader should see it, as mermaid's own drawing
- * showed it: a line break is a line break, other markup is dropped, the
- * entities the parse left in are decoded, a markdown label loses its
- * backticks and emphasis, and space is collapsed.
+ * showed it: a line break is a line break, a formatting tag is dropped (any
+ * other bracket is text: `Cost < 5 and value > 3`, `<url>`), the entities the
+ * parse left in are decoded, a markdown label loses its backticks and
+ * emphasis, and space is collapsed.
  *
  * The parse keeps text as written, but for the source's own entity codes
  * (`#quot;`, `#35;`), which it hands over as HTML's (`&quot;`, `&#35;`).
@@ -793,7 +794,12 @@ function headOf(type: string): FlowEdgeIR["head"] {
  * isMarkdown says the text is a markdown label whose backticks the parse
  * took off; most kinds leave them on. */
 export function plain(s: string, isMarkdown = false): string {
-  const html = s.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]*>/g, "");
+  const html = s
+    .replace(/<\/?br\s*\/?>/gi, "\n")
+    .replace(
+      /<\/?(?:b|i|u|em|strong|code|sub|sup|small|s|del|ins|mark)>|<\/?span(?:\s[^<>]*)?>/g,
+      "",
+    );
   return markdown(decode(html), isMarkdown)
     .split("\n")
     .map((l) => l.replace(/\s+/g, " ").trim())
@@ -812,13 +818,14 @@ function decode(s: string): string {
 }
 
 /** markdown drops the markup of a markdown label (backtick-quoted, or said
- * to be one), which mermaid draws formatted and this draws as plain text. */
+ * to be one), which mermaid draws formatted and this draws as plain text. A
+ * mark with a space inside it is none: `2 * 3 * 4`. */
 function markdown(s: string, isMarkdown: boolean): string {
   const quoted = /^\s*`([\s\S]*)`\s*$/.exec(s);
   if (!quoted && !isMarkdown) return s;
   return (quoted ? quoted[1] : s)
-    .replace(/\*\*(.+?)\*\*/g, "$1")
-    .replace(/__(.+?)__/g, "$1")
-    .replace(/\*(.+?)\*/g, "$1")
-    .replace(/(^|\s)_(.+?)_(?=\s|$)/g, "$1$2");
+    .replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, "$1")
+    .replace(/__(?=\S)(.+?)(?<=\S)__/g, "$1")
+    .replace(/(?<!\*)\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?!\*)/g, "$1")
+    .replace(/(^|\s)_(?=\S)(.+?)(?<=\S)_(?=\s|$)/g, "$1$2");
 }
